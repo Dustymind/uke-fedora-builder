@@ -28,12 +28,12 @@ produce just boot_a.  --profile-id and --touch-panel then supply the two
 identifiers the manifest wants; without them the manifest records "unknown"
 rather than guessing.
 
-Build the pair (boot_a plus userdata) by passing --rootfs; build only boot_a by
-omitting it.
+Build the pair (boot image plus the selected root image) by passing --rootfs;
+build only the boot image by omitting it.
 HELP
 }
 
-rootfs='' source='' kernel_out='' stock='' output='' profile_id='' touch_panel='' root_label=userdata root_label_set=0
+rootfs='' source='' kernel_out='' stock='' output='' profile_id='' touch_panel='' root_label=linux root_label_set=0
 while (($#)); do
     case $1 in
         --rootfs|--kernel-source|--kernel-out|--stock-boot|--output|--profile-id|--touch-panel|--root-label)

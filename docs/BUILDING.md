@@ -24,9 +24,9 @@ the available tablet; CSOT still needs physical validation.
 ## Root partition
 
 `--root-label` selects the GPT partition the images mount as `/`. The default
-`userdata` is the single-partition layout: Fedora owns the whole Android data
-partition. `linux` keeps that partition for Android and mounts a dedicated
-`linux` partition instead, which is the layout the coexisting install uses.
+`linux` keeps Android's data partition and mounts a dedicated `linux` partition
+instead; this is the coexisting install layout. `userdata` is the legacy
+single-partition layout where Fedora owns the whole Android data partition.
 
 One flag changes three things at once, and they have to agree:
 
@@ -39,12 +39,11 @@ One flag changes three things at once, and they have to agree:
 The rootfs records its choice in `ROOT-LABEL`; `build-boot-a.sh` refuses a
 rootfs composed for a different label, and the audit fails when the fstab line,
 the receipt and the image name disagree. The image filesystem label stays
-`UKE_LINUX` either way, because the root guard only requires that label for a
-`userdata` root.
+`UKE_LINUX` either way; the root guard checks that label for both layouts.
 
-Release archives and the CI workflow still look for `userdata.img`, so a
-`--root-label linux` build is an install artifact. The umbrella repository's
-`docs/INSTALL.md` describes the flashing sequence for both layouts.
+Release archives follow the `root_partition` recorded in `manifest.json`, so a
+`linux` pair ships `linux.img`. The umbrella repository's `docs/INSTALL.md`
+describes the flashing sequence for both layouts.
 
 Three scripts build three different things and share only the kernel build:
 

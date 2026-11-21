@@ -25,11 +25,11 @@ tablet touch reference from the bundled, hash-pinned Uke OEM set. TTY creates
 an account on tty1; desktop images use their graphical first-run setup. The
 builder never writes a device.
 
---root-label names the GPT partition the root comes from.  'userdata' (the
-default) is the single-partition layout that consumes the whole Android data
-partition.  'linux' keeps Android's userdata intact and mounts a dedicated
-partition instead; it changes /etc/fstab, the root image name and the boot
-cmdline token together.
+--root-label names the GPT partition the root comes from.  'linux' (the
+default) keeps Android's userdata intact and mounts a dedicated partition
+instead.  'userdata' is the legacy single-partition layout that consumes the
+whole Android data partition; either changes /etc/fstab, the root image name
+and the boot cmdline token together.
 HELP
 }
 die() { printf 'build-rootfs: %s\n' "$*" >&2; exit 1; }
@@ -143,6 +143,7 @@ if [[ ${1:-} == --inside ]]; then
         /hardware-rpms/uke-touchscreen-0.1.0-18.fc44.aarch64.rpm \
         /hardware-rpms/uke-battery-observer-1.1.0-*.fc44.aarch64.rpm \
         "/hardware-rpms/uke-boot-integration-$uke_boot_rpm_release.aarch64.rpm" \
+        "/hardware-rpms/uke-installation-profile-$uke_boot_rpm_release.aarch64.rpm" \
         /hardware-rpms/libssc-0.4.4-*.fc44.aarch64.rpm \
         /hardware-rpms/iio-sensor-proxy-3.9-*.fc44.aarch64.rpm \
         /hardware-rpms/uke-ssc-fileservice-2026.09.21-*.fc44.aarch64.rpm \
@@ -150,12 +151,12 @@ if [[ ${1:-} == --inside ]]; then
         /hardware-rpms/uke-keyboard-support-1.0.0-*.fc${release}.noarch.rpm
     phase_done hardware-packages
     rpm --root "$root" -q --qf '%{NAME} %{VERSION} %{RELEASE} %{ARCH}\n' \
-        uke-touchscreen uke-battery-observer uke-boot-integration | \
+        uke-touchscreen uke-battery-observer uke-boot-integration uke-installation-profile | \
         awk -v boot="$uke_boot_rpm_release" \
             '($1 == "uke-touchscreen" && $2 == "0.1.0" && $3 == "18.fc44" && $4 == "aarch64") ||
              ($1 == "uke-battery-observer" && $2 == "1.1.0" && $3 == "1.fc44" && $4 == "aarch64") ||
-             ($1 == "uke-boot-integration" && $2 "-" $3 == boot && $4 == "aarch64") { good++ }
-             END { exit good != 3 || NR != 3 }' || die 'Expected three selected Fedora 44 hardware RPMs'
+             (($1 == "uke-boot-integration" || $1 == "uke-installation-profile") && $2 "-" $3 == boot && $4 == "aarch64") { good++ }
+             END { exit good != 4 || NR != 4 }' || die 'Expected four selected Fedora 44 hardware RPMs'
     rpm --root "$root" -q --qf '%{NAME} %{VERSION} %{RELEASE} %{ARCH}\n' \
         libssc iio-sensor-proxy uke-ssc-fileservice uke-fedora${release}-oem-data \
         uke-keyboard-support | \
@@ -175,7 +176,7 @@ if [[ ${1:-} == --inside ]]; then
     # minutes.  The driver leaves the handshake alone (mi_auth=0).
     systemctl --root="$root" enable uke-touchscreen.service uke-battery.service uke-wifi-factory.service uke-bluetooth-address.service \
         uke-clock-restore.service uke-clock-save.timer \
-        nanosic-rebind.service nanosic-backlight.service
+        uke-install-profile.service nanosic-rebind.service nanosic-backlight.service
     install -Dm644 /builder/uke-ssc-fedora44.target "$root/usr/lib/systemd/system/uke-ssc-fedora44.target"
     systemctl --root="$root" enable uke-ssc-fedora44.target
     panel=$(cat /workspace/TOUCH-PANEL)
@@ -382,7 +383,7 @@ if [[ ${1:-} == --inside ]]; then
     exit 0
 fi
 
-profile='' rpms='' core_rpm='' hardware_rpms='' output='' base_rootfs='' panel=auto root_mib=4096 root_label=userdata
+profile='' rpms='' core_rpm='' hardware_rpms='' output='' base_rootfs='' panel=auto root_mib=4096 root_label=linux
 blobs=$here/../uke-linux-hardware-support/xiaomi-uke-firmware/payload/oem-os3.0.304.0
 while (($#)); do
     case $1 in
@@ -429,7 +430,7 @@ for part in core modules dtbs; do
     [[ $filename == "senemos-uke-linux-kernel-mainline-$part-$uke_kernel_rpm_release.aarch64.rpm" ]] || die "RPM filename mismatch: $part"
 done
 hardware_files=()
-for entry in 'uke-touchscreen:0.1.0' 'uke-console-input:3.6.0' 'uke-battery-observer:1.1.0' "uke-boot-integration:$uke_boot_version"; do
+for entry in 'uke-touchscreen:0.1.0' 'uke-console-input:3.6.0' 'uke-battery-observer:1.1.0' "uke-boot-integration:$uke_boot_version" "uke-installation-profile:$uke_boot_version"; do
     IFS=: read -r package version <<< "$entry"
     mapfile -t matches < <(find "$hardware_rpms" -maxdepth 1 -type f -name "$package-$version-*.fc44.aarch64.rpm" -print)
     ((${#matches[@]} == 1)) || die "Expected one Fedora 44 $package RPM in $hardware_rpms"

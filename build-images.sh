@@ -17,7 +17,7 @@ profiles_arg=all
 profiles_seen=0
 parallel_profiles=1
 touch_panel=auto
-root_label=userdata
+root_label=linux
 
 usage() {
     cat <<'HELP'
@@ -28,7 +28,7 @@ Usage: ./uke-fedora-builder/build-images.sh [--stock-boot FILE] [--output DIR]
        ./uke-fedora-builder/build-images.sh --audit-only --profiles LIST --output DIR
 
 Build Linux 7.3.1 and Fedora 44 RPMs, then make separate TTY, KDE, GNOME,
-Phosh and Plasma Mobile boot_a/userdata pairs. LIST is all (the default) or
+Phosh and Plasma Mobile boot/root pairs. LIST is all (the default) or
 a comma-separated subset of tty,kde,gnome,phosh,plasma-mobile. Desktop profiles
 also build the TTY rootfs and boot pair as shared prerequisites. Bundled OEM
 inputs, including the reviewed stock boot template, are verified automatically.
@@ -209,6 +209,7 @@ cp "$workspace"/uke-linux-hardware-support/uke-sensors/build/rpmbuild/RPMS/aarch
 cp "$workspace"/uke-linux-hardware-support/uke-console-input/build/rpmbuild/RPMS/aarch64/uke-console-input-3.6.0-*.fc44.aarch64.rpm "$hardware_rpms/"
 cp "$workspace"/uke-linux-hardware-support/uke-platform-runtime/build/rpmbuild/RPMS/aarch64/uke-battery-observer-1.1.0-*.fc44.aarch64.rpm "$hardware_rpms/"
 cp "$workspace/uke-linux-hardware-support/uke-boot/build/srpm/rpmbuild/RPMS/aarch64/uke-boot-integration-$uke_boot_rpm_release.aarch64.rpm" "$hardware_rpms/"
+cp "$workspace/uke-linux-hardware-support/uke-boot/build/srpm/rpmbuild/RPMS/aarch64/uke-installation-profile-$uke_boot_rpm_release.aarch64.rpm" "$hardware_rpms/"
 cp "$workspace"/uke-linux-hardware-support/uke-sensors/build/srpm/libssc/rpmbuild/RPMS/aarch64/libssc-0.4.4-*.fc44.aarch64.rpm "$hardware_rpms/"
 cp "$workspace"/uke-linux-hardware-support/uke-sensors/build/srpm/iio-sensor-proxy/rpmbuild/RPMS/aarch64/iio-sensor-proxy-3.9-*.fc44.aarch64.rpm "$hardware_rpms/"
 cp "$workspace"/uke-linux-hardware-support/uke-sensors/build/srpm/uke-ssc-fileservice/rpmbuild/RPMS/aarch64/uke-ssc-fileservice-2026.09.21-*.fc44.aarch64.rpm "$hardware_rpms/"

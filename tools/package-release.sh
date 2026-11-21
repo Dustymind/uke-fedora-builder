@@ -7,8 +7,8 @@ usage() {
     cat >&2 <<'USAGE'
 Usage: package-release.sh --tag TAG --output DIR [--twrp FILE] PAIR_DIR...
 
-Each pair directory must contain fedora_boot.img, userdata.img, manifest.json
-and PROFILE-ID. The archive gets its own SHA256SUMS covering exactly the three
+Each pair directory must contain fedora_boot.img, its root image
+(userdata.img or linux.img), manifest.json and PROFILE-ID. The archive gets its own SHA256SUMS covering exactly the three
 shipped files; the output directory gets an outer SHA256SUMS covering the
 archives (and the optional TWRP archive).
 USAGE
@@ -42,12 +42,14 @@ for pair in "${pairs[@]}"; do
     [[ $profile =~ ^(tty|kde|gnome|phosh|plasma-mobile)$ ]] || die "Unexpected profile: $profile"
     [[ ! " ${seen[*]} " =~ " $profile " ]] || die "Duplicate profile: $profile"
     seen+=("$profile")
-    for file in fedora_boot.img userdata.img manifest.json; do
+    root_partition=$(jq -er '.root_partition // "userdata"' "$pair/manifest.json") || die "Missing root_partition in $pair/manifest.json"
+    [[ $root_partition == userdata || $root_partition == linux ]] || die "Unexpected root_partition: $root_partition"
+    for file in fedora_boot.img "$root_partition.img" manifest.json; do
         [[ -s $pair/$file && ! -L $pair/$file ]] || die "Missing $file in $pair"
     done
     stage=$(mktemp -d)
-    cp -- "$pair/fedora_boot.img" "$pair/userdata.img" "$pair/manifest.json" "$stage/"
-    (cd "$stage" && sha256sum fedora_boot.img userdata.img manifest.json > SHA256SUMS &&
+    cp -- "$pair/fedora_boot.img" "$pair/$root_partition.img" "$pair/manifest.json" "$stage/"
+    (cd "$stage" && sha256sum fedora_boot.img "$root_partition.img" manifest.json > SHA256SUMS &&
         sha256sum -c --status SHA256SUMS) || { rm -rf -- "$stage"; die "Checksum failure in $pair"; }
     archive=$output/fedora-44-uke-$tag-$profile.tar.zst
     tar --zstd -cf "$archive" -C "$stage" .

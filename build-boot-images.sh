@@ -22,7 +22,7 @@ cross_kernel=0
 resume=0
 control=''
 touch_panel=auto
-root_label=userdata
+root_label=linux
 
 usage() {
     cat <<'HELP'
@@ -42,8 +42,8 @@ doing so - a new release needs build-images.sh.
 On x86_64, --cross-kernel compiles the ARM64 kernel with native Clang.
 
 --root-label selects the partition the resulting kernel mounts as /.  Use
-'userdata' (the default) for the single-partition layout and 'linux' when the
-boot image is destined for boot_b beside an untouched Android userdata.
+'linux' (the default) for a dedicated root beside Android's userdata, or
+'userdata' for the legacy single-partition layout.
 HELP
 }
 

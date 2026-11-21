@@ -15,7 +15,7 @@ usage() {
 Usage: ./build-rootfs.sh --profile tty|kde|gnome|phosh|plasma-mobile \
        --kernel-rpms DIR --core-rpm FILE --hardware-rpms DIR \
        --output DIR [--touch-panel auto] [--root-mib 4096]
-       [--base-rootfs VERIFIED_TTY_DIR]
+       [--root-label userdata|linux] [--base-rootfs VERIFIED_TTY_DIR]
 
 Compose a Fedora 44 AArch64 rootfs from Fedora packages and locally built
 Linux 7.3.1 and selected hardware RPMs. Requires Docker or Podman and
@@ -24,6 +24,12 @@ the package inventory and hashes. The image includes OEM touch firmware and a
 tablet touch reference from the bundled, hash-pinned Uke OEM set. TTY creates
 an account on tty1; desktop images use their graphical first-run setup. The
 builder never writes a device.
+
+--root-label names the GPT partition the root comes from.  'userdata' (the
+default) is the single-partition layout that consumes the whole Android data
+partition.  'linux' keeps Android's userdata intact and mounts a dedicated
+partition instead; it changes /etc/fstab, the root image name and the boot
+cmdline token together.
 HELP
 }
 die() { printf 'build-rootfs: %s\n' "$*" >&2; exit 1; }
@@ -34,6 +40,8 @@ if [[ ${1:-} == --inside ]]; then
     uke_kernel_krel=$(jq -er '.kernel_version + "-" + .kernel_release' /builder/package-lock.json)
     uke_boot_rpm_release=$(jq -er '.boot_integration_version + "-" + .boot_integration_release + ".fc44"' /builder/package-lock.json)
     root=/workspace/root
+    root_label=$(cat /workspace/ROOT-LABEL)
+    case $root_label in userdata|linux) ;; *) die 'Root label must be userdata or linux' ;; esac
     mkdir "$root"
     phase_start=$SECONDS
     phase_done() {
@@ -350,7 +358,10 @@ if [[ ${1:-} == --inside ]]; then
     root_password=$(awk -F: '$1=="root" {print $2}' "$root/etc/shadow")
     [[ $root_password == '!'* || $root_password == '*'* ]] || die 'Root account is not locked'
     systemctl --root="$root" enable NetworkManager.service
-    printf 'PARTLABEL=userdata / ext4 defaults,noatime,x-systemd.growfs 0 1\n' > "$root/etc/fstab"
+    # growfs stays on for both labels: a 'linux' partition is sized for a whole
+    # Fedora install while the released image is only 4-8 GiB, so the first
+    # boot has to expand into it exactly as it does on userdata.
+    printf 'PARTLABEL=%s / ext4 defaults,noatime,x-systemd.growfs 0 1\n' "$root_label" > "$root/etc/fstab"
     cat /builder/uke-persist.fstab >> "$root/etc/fstab"
     install -d -m700 "$root/mnt/vendor/persist"
     install -d -m700 "$root/root"
@@ -371,19 +382,20 @@ if [[ ${1:-} == --inside ]]; then
     exit 0
 fi
 
-profile='' rpms='' core_rpm='' hardware_rpms='' output='' base_rootfs='' panel=auto root_mib=4096
+profile='' rpms='' core_rpm='' hardware_rpms='' output='' base_rootfs='' panel=auto root_mib=4096 root_label=userdata
 blobs=$here/../uke-linux-hardware-support/xiaomi-uke-firmware/payload/oem-os3.0.304.0
 while (($#)); do
     case $1 in
-        --profile|--kernel-rpms|--core-rpm|--hardware-rpms|--base-rootfs|--touch-panel|--output|--root-mib)
+        --profile|--kernel-rpms|--core-rpm|--hardware-rpms|--base-rootfs|--touch-panel|--output|--root-mib|--root-label)
             (($# >= 2)) || die "Missing value for $1"
-            case $1 in --profile) profile=$2;; --kernel-rpms) rpms=$2;; --core-rpm) core_rpm=$2;; --hardware-rpms) hardware_rpms=$2;; --base-rootfs) base_rootfs=$2;; --touch-panel) panel=$2;; --output) output=$2;; --root-mib) root_mib=$2;; esac
+            case $1 in --profile) profile=$2;; --kernel-rpms) rpms=$2;; --core-rpm) core_rpm=$2;; --hardware-rpms) hardware_rpms=$2;; --base-rootfs) base_rootfs=$2;; --touch-panel) panel=$2;; --output) output=$2;; --root-mib) root_mib=$2;; --root-label) root_label=$2;; esac
             shift 2;;
         --help|-h) usage; exit 0;;
         *) die "Unknown argument: $1";;
     esac
 done
 case $profile in tty|kde|gnome|phosh|plasma-mobile) ;; *) die 'Unknown profile' ;; esac
+case $root_label in userdata|linux) ;; *) die 'Root label must be userdata or linux' ;; esac
 [[ -d $rpms && -f $core_rpm && -d $hardware_rpms && -d $blobs && -n $output ]] || die 'Provide --kernel-rpms, --core-rpm, --hardware-rpms and --output; bundled OEM files must be present'
 [[ $panel == auto ]] || die 'Touch selection is automatic; omit --touch-panel'
 [[ $root_mib =~ ^[1-9][0-9]*$ ]] && ((root_mib >= 4096 && root_mib <= 65536)) || die 'Root image size must be 4096..65536 MiB'
@@ -449,6 +461,7 @@ trap 'printf "build-rootfs: incomplete output retained at %s\n" "$output" >&2' E
 printf 'Fedora 44 %s; Linux %s; source composition only\n' "$profile" "$uke_kernel_krel" > "$output/PROFILE"
 printf '%s\n' "$profile" > "$output/PROFILE-ID"
 printf '%s\n' "$root_mib" > "$output/ROOT-MIB"
+printf '%s\n' "$root_label" > "$output/ROOT-LABEL"
 printf '%s\n' "$panel" > "$output/TOUCH-PANEL"
 sha256sum "$rpms"/senemos-uke-linux-kernel-mainline-{core,modules,dtbs}-"$uke_kernel_rpm_release".aarch64.rpm | \
     sed "s|$rpms/||" > "$output/KERNEL-RPMS.sha256"
@@ -458,7 +471,7 @@ sha256sum "$blobs/touch/tm/normal.bin" "$blobs/touch/tm/config.ini" \
     "$blobs/touch/csot/normal.bin" "$blobs/touch/csot/config.ini" \
     "$blobs/touch/reference.bin" | sed "s|$blobs/||" > "$output/LOCAL-BLOBS.sha256"
 if [[ -n $base_rootfs ]]; then
-    for receipt in KERNEL-RPMS.sha256 CORE-RPM.sha256 HARDWARE-RPMS.sha256 LOCAL-BLOBS.sha256 TOUCH-PANEL; do
+    for receipt in KERNEL-RPMS.sha256 CORE-RPM.sha256 HARDWARE-RPMS.sha256 LOCAL-BLOBS.sha256 TOUCH-PANEL ROOT-LABEL; do
         cmp "$base_rootfs/$receipt" "$output/$receipt" || die "TTY base input differs: $receipt"
     done
 fi
@@ -496,4 +509,4 @@ hwdb_image=$(bash "$here/src/image/ensure-hwdb-image.sh" "$container")
     -v "$here/src/boot-pair/android-sparse.cpp:/builder/android-sparse.cpp:ro" \
     "$hwdb_image" bash /builder/finalize.sh
 bash "$here/src/image/audit-rootfs.sh" "$output"
-printf 'Rootfs artifacts: %s/rootfs.tar.zst and %s/userdata.img\n' "$output" "$output"
+printf 'Rootfs artifacts: %s/rootfs.tar.zst and %s/%s.img\n' "$output" "$output" "$root_label"

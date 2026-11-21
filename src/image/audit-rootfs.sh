@@ -63,7 +63,24 @@ for name in tm/normal.bin tm/config.ini csot/normal.bin csot/config.ini referenc
     [[ $installed == "$expected" ]] || fail "Touch $name differs from bundled OEM input"
 done
 
-[[ -s $root/etc/fstab ]] && grep -Fq 'PARTLABEL=userdata / ext4 ' "$root/etc/fstab" || fail 'userdata mount is missing'
+# The root partition is a build-wide choice, so the receipt, the fstab line and
+# the image name have to agree.  A mismatch here is the failure that would only
+# show up on a device as a kernel that cannot find its root.
+[[ -s $output/ROOT-LABEL ]] || fail 'root label receipt is missing'
+root_label=$(cat "$output/ROOT-LABEL")
+case $root_label in linux|userdata) ;; *) fail "invalid root label: $root_label" ;; esac
+[[ -s $root/etc/fstab ]] && grep -Fq "PARTLABEL=$root_label / ext4 " "$root/etc/fstab" \
+    || fail "$root_label mount is missing"
+for name in "$root_label.raw.img" "$root_label.img"; do
+    [[ -s $output/$name ]] || fail "root image is missing: $name"
+done
+# Only one partition may be mounted as /: the other label staying in fstab would
+# make the single-boot and the coexistence layouts silently interchangeable.
+other_label=userdata
+[[ $root_label != userdata ]] || other_label=linux
+if grep -Eq "^PARTLABEL=$other_label[[:space:]]+/[[:space:]]" "$root/etc/fstab"; then
+    fail "root filesystem also mounts $other_label"
+fi
 
 # The overlay assets belong to the image but to no package, so an audit that
 # only looks at the inventory would accept an image that silently lost them.

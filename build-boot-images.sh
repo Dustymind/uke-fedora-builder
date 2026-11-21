@@ -22,11 +22,12 @@ cross_kernel=0
 resume=0
 control=''
 touch_panel=auto
+root_label=userdata
 
 usage() {
     cat <<'HELP'
 Usage: ./uke-fedora-builder/build-boot-images.sh [--output DIR] [--profiles LIST]
-       [--stock-boot FILE] [--touch-panel auto]
+       [--stock-boot FILE] [--touch-panel auto] [--root-label userdata|linux]
        [--rebuild-kernel] [--cross-kernel] [--resume]
        ./uke-fedora-builder/build-boot-images.sh --status|--stop --output DIR
 
@@ -39,6 +40,10 @@ partition is left alone.  Check that the kernel release is unchanged before
 doing so - a new release needs build-images.sh.
 
 On x86_64, --cross-kernel compiles the ARM64 kernel with native Clang.
+
+--root-label selects the partition the resulting kernel mounts as /.  Use
+'userdata' (the default) for the single-partition layout and 'linux' when the
+boot image is destined for boot_b beside an untouched Android userdata.
 HELP
 }
 
@@ -51,7 +56,7 @@ parallel_profiles=1
 
 while (($#)); do
     case $1 in
-        --output|--profiles|--stock-boot|--touch-panel|--parallel)
+        --output|--profiles|--stock-boot|--touch-panel|--parallel|--root-label)
             (($# >= 2)) || die "Missing value for $1"
             case $1 in
                 --output) output=$2;;
@@ -60,6 +65,7 @@ while (($#)); do
                 --stock-boot) stock=$2;;
                 --touch-panel) touch_panel=$2;;
                 --parallel) parallel_profiles=$2;;
+                --root-label) root_label=$2;;
             esac
             shift 2;;
         -h|--help) usage; exit 0;;
@@ -72,6 +78,7 @@ while (($#)); do
 done
 
 [[ $touch_panel == auto ]] || die 'Touch selection is automatic; omit --touch-panel'
+case $root_label in userdata|linux) ;; *) die 'Root label must be userdata or linux' ;; esac
 [[ $parallel_profiles =~ ^[1-8]$ ]] || die '--parallel must be between 1 and 8'
 
 declare -A seen_profiles=()
@@ -144,7 +151,7 @@ build_boot_image() {
         --profile-id "$profile" --touch-panel "$touch_panel" \
         --kernel-source "$kernel_source" \
         --kernel-out "$kernel_out" --stock-boot "$stock" \
-        --output "$stage"
+        --root-label "$root_label" --output "$stage"
     (cd "$stage"; sha256sum -c --status SHA256SUMS) \
         || die "Incomplete $profile boot image"
     mv -- "$stage" "$pair_dir"

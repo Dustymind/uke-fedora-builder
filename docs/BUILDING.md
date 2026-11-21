@@ -21,6 +21,31 @@ Each rootfs contains both pinned TM and CSOT touch pairs. The daemon reads
 GPIO26 and selects the matching pair before loading firmware. TM was tested on
 the available tablet; CSOT still needs physical validation.
 
+## Root partition
+
+`--root-label` selects the GPT partition the images mount as `/`. The default
+`userdata` is the single-partition layout: Fedora owns the whole Android data
+partition. `linux` keeps that partition for Android and mounts a dedicated
+`linux` partition instead, which is the layout the coexisting install uses.
+
+One flag changes three things at once, and they have to agree:
+
+| Where | `userdata` | `linux` |
+| --- | --- | --- |
+| `/etc/fstab` root line | `PARTLABEL=userdata` | `PARTLABEL=linux` |
+| boot cmdline token | `senemos.root=userdata` | `senemos.root=linux` |
+| root image in the pair | `userdata.img` | `linux.img` |
+
+The rootfs records its choice in `ROOT-LABEL`; `build-boot-a.sh` refuses a
+rootfs composed for a different label, and the audit fails when the fstab line,
+the receipt and the image name disagree. The image filesystem label stays
+`UKE_LINUX` either way, because the root guard only requires that label for a
+`userdata` root.
+
+Release archives and the CI workflow still look for `userdata.img`, so a
+`--root-label linux` build is an install artifact. The umbrella repository's
+`docs/INSTALL.md` describes the flashing sequence for both layouts.
+
 Three scripts build three different things and share only the kernel build:
 
 ```sh
@@ -58,8 +83,8 @@ RPM signature and is reported in the build log.
 Before using an image, check that `status.json` says `complete` and read
 `audit-report.txt` beside the images. The builder checks image hashes,
 critical rootfs files and that no package scriptlet failed. It rebuilds the
-udev hardware database with native Fedora 44 tools before making each
-`userdata.img`; an incomplete database fails the audit.
+udev hardware database with native Fedora 44 tools before making each root
+image (`userdata.img` or `linux.img`); an incomplete database fails the audit.
 
 The TTY profile includes an experimental touchscreen keyboard. Its service
 starts only when the framebuffer, touchscreen and uinput devices are present.

@@ -17,11 +17,12 @@ profiles_arg=all
 profiles_seen=0
 parallel_profiles=1
 touch_panel=auto
+root_label=userdata
 
 usage() {
     cat <<'HELP'
 Usage: ./uke-fedora-builder/build-images.sh [--stock-boot FILE] [--output DIR]
-       [--profiles LIST] [--touch-panel auto]
+       [--profiles LIST] [--touch-panel auto] [--root-label userdata|linux]
        [--rebuild-kernel] [--cross-kernel] [--resume]
        ./uke-fedora-builder/build-images.sh --status|--stop --output DIR
        ./uke-fedora-builder/build-images.sh --audit-only --profiles LIST --output DIR
@@ -42,15 +43,22 @@ Set UKE_COPR=0 to omit the optional COPR repository from the images; forks can d
 Use --parallel N to build up to N desktop profiles at once; --status for concise progress, --stop to cancel, and --resume to reuse
 completed artifacts from an interrupted run. --audit-only rechecks completed
 image pairs or finishes a run that stopped at the final audit.
+
+--root-label selects the partition the images mount as /.  The default
+'userdata' consumes the Android data partition.  'linux' leaves userdata to
+Android and mounts a dedicated linux partition; it changes /etc/fstab, the
+root image name (linux.img) and the boot cmdline together.  Release archives
+and the CI workflow still assume userdata.img, so a linux build is an install
+artifact, not a published one.
 HELP
 }
 die() { printf 'build-images: %s\n' "$*" >&2; exit 1; }
 
 while (($#)); do
     case $1 in
-        --stock-boot|--output|--profiles|--parallel|--touch-panel)
+        --stock-boot|--output|--profiles|--parallel|--touch-panel|--root-label)
             (($# >= 2)) || die "Missing value for $1"
-            case $1 in --stock-boot) stock=$2;; --output) output=$2;; --profiles) ((profiles_seen == 0)) || die 'Specify --profiles once'; profiles_seen=1; profiles_arg=$2;; --parallel) parallel_profiles=$2;; --touch-panel) touch_panel=$2;; esac
+            case $1 in --stock-boot) stock=$2;; --output) output=$2;; --profiles) ((profiles_seen == 0)) || die 'Specify --profiles once'; profiles_seen=1; profiles_arg=$2;; --parallel) parallel_profiles=$2;; --touch-panel) touch_panel=$2;; --root-label) root_label=$2;; esac
             shift 2;;
         -h|--help) usage; exit 0;;
         --rebuild-kernel) rebuild_kernel=1; shift;;
@@ -61,6 +69,7 @@ while (($#)); do
     esac
 done
 [[ $touch_panel == auto ]] || die 'Touch selection is automatic; omit --touch-panel'
+case $root_label in userdata|linux) ;; *) die 'Root label must be userdata or linux' ;; esac
 [[ $parallel_profiles =~ ^[1-8]$ ]] || die '--parallel must be between 1 and 8'
 canonical_profiles=(tty kde gnome phosh plasma-mobile)
 declare -A seen_profiles=()
@@ -163,7 +172,7 @@ if ((cross_kernel)); then
 fi
 build_common_prepare_output
 
-build_common_start 'Fedora image pairs: rootfs, boot_a and userdata per profile.'
+build_common_start "Fedora image pairs: rootfs, boot_a and $root_label per profile."
 build_common_stock_boot
 
 # The kernel compile, its RPM recipes and the subpackage staging all live in
@@ -277,7 +286,8 @@ build_profile() {
     build_progress "$profile rootfs"
     root_reused=0
     if ((reuse_profiles)) && profile_valid "$root_dir" "$profile" && \
-       [[ $(cat "$root_dir/ROOT-MIB") == "$root_mib" ]]; then
+       [[ $(cat "$root_dir/ROOT-MIB") == "$root_mib" ]] && \
+       [[ $(cat "$root_dir/ROOT-LABEL" 2>/dev/null) == "$root_label" ]]; then
         root_reused=1
         printf 'Reusing verified %s rootfs\n' "$profile"
     else
@@ -289,7 +299,7 @@ build_profile() {
         "$here/build-rootfs.sh" \
             --profile "$profile" --kernel-rpms "$kernel_rpms" \
             --core-rpm "$core_rpm" --hardware-rpms "$hardware_rpms" \
-            --root-mib "$root_mib" --touch-panel "$touch_panel" "${base_args[@]}" --output "$stage"
+            --root-mib "$root_mib" --root-label "$root_label" --touch-panel "$touch_panel" "${base_args[@]}" --output "$stage"
         append_build_receipt "$stage"
         profile_valid "$stage" "$profile" || die "Incomplete $profile rootfs"
         mv -- "$stage" "$root_dir"
@@ -305,7 +315,7 @@ build_profile() {
             "$here/build-boot-a.sh" \
                 --rootfs "$root_dir" --kernel-source "$kernel_source" \
                 --kernel-out "$kernel_out" --stock-boot "$stock" \
-                --output "$stage"
+                --root-label "$root_label" --output "$stage"
         else
             "$here/src/image/assemble-pair-from-tty.sh" "$output/tty-pair" "$root_dir" "$stage"
         fi

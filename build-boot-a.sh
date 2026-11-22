@@ -156,6 +156,7 @@ mv "$output/boot.img" "$output/fedora_boot.img"
 # shapes apart instead of reading a zero as a real size.
 if [[ -n $rootfs ]]; then
     cp --reflink=auto "$rootfs/$root_label.img" "$output/$root_label.img"
+cp --reflink=auto "$rootfs/$root_label.raw.img" "$output/$root_label.raw.img"
     cp "$rootfs/PROFILE-ID" "$rootfs/TOUCH-PANEL" "$rootfs/LOCAL-BLOBS.sha256" "$output/"
     profile=$(cat "$rootfs/PROFILE-ID")
     panel=$(cat "$rootfs/TOUCH-PANEL")

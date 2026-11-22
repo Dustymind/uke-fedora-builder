@@ -31,6 +31,7 @@ for name in fedora_boot.img Image boot.config Module.symvers boot-initramfs.cpio
     cp --reflink=auto "$tty_pair/$name" "$output/$name"
 done
 cp --reflink=auto "$rootfs/$root_label.img" "$output/$root_label.img"
+cp --reflink=auto "$rootfs/$root_label.raw.img" "$output/$root_label.raw.img"
 cp "$rootfs/PROFILE-ID" "$rootfs/TOUCH-PANEL" "$rootfs/LOCAL-BLOBS.sha256" "$output/"
 jq --arg profile "$profile" --arg panel "$(cat "$rootfs/TOUCH-PANEL")" \
    --arg label "$root_label" \

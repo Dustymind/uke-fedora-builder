@@ -127,6 +127,10 @@ if [[ ${1:-} == --inside ]]; then
         /core-rpm/uke-core-meta.rpm \
         "/hardware-rpms/uke-fedora${release}-oem-data-3.0.304.0-2.fc${release}.noarch.rpm"
     phase_done base-packages
+    # Iris requests qcom/uke/vpu30_2v.mbn; install the verified OEM blob at
+    # the exact path even when an older uke-oem-data RPM is cached.
+    install -Dm644 /local-blobs/firmware/qcom/vpu/vpu30_2v.mbn \
+        "$root/usr/lib/firmware/qcom/uke/vpu30_2v.mbn"
     rpm --root "$root" -q --qf '%{VERSION} %{RELEASE} %{ARCH}\n' \
         senemos-uke-linux-kernel-mainline-core \
         senemos-uke-linux-kernel-mainline-modules \

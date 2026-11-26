@@ -15,3 +15,12 @@ flash a device.
 The maintainer reports a redistribution grant covering the OEM inputs. Record
 and check its terms for this exact file before pushing the archive or uploading
 images. Tablet boot with the current Fedora 44 source revision remains untested.
+
+## OS4.0.4.0 boot template
+
+`uke-os4.0.4.0-boot.zst` is the zstd-compressed `images/boot.img` from
+`uke_images_OS4.0.4.0.XOZCNXM_17.0` for Xiaomi Pad 7 (`uke`). The compressed
+SHA-256 is
+`dcf6f243b02843259a3d7824ec40faf955f1899363f9aa33464dd579e68b0465`;
+the uncompressed `boot.img` SHA-256 is
+`5853d7bdc9d822acc894e1701a034be96c3eb73c1e9cad93e6fa9be699a9a6b5`.
